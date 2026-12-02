@@ -2,7 +2,7 @@ package com.ChazApp.ChazApp.persistencia.entidad;
 
 /**
  * Estados de un pedido y sus transiciones válidas:
- * RECIBIDO -> EN_PREPARACION -> LISTO -> ENTREGADO.
+ * RECIBIDO -> EN_PREPARACION -> LISTO -> ENTREGADO; RECIBIDO también puede terminar en RECHAZADO.
  * CU-01 crea el pedido en RECIBIDO; CU-02 lo avanza sin saltos hasta LISTO.
  * El paso a ENTREGADO solo ocurre en CU-03 validando el PIN (Pedido.entregar),
  * por eso no forma parte de siguiente().
@@ -11,7 +11,8 @@ public enum EstadoPedido {
     RECIBIDO("Recibido"),
     EN_PREPARACION("En preparación"),
     LISTO("Listo para recoger"),
-    ENTREGADO("Entregado");
+    ENTREGADO("Entregado"),
+    RECHAZADO("Rechazado");
 
     private final String etiqueta;
 
@@ -33,7 +34,7 @@ public enum EstadoPedido {
         return switch (this) {
             case RECIBIDO -> EN_PREPARACION;
             case EN_PREPARACION -> LISTO;
-            case LISTO, ENTREGADO -> null;
+            case LISTO, ENTREGADO, RECHAZADO -> null;
         };
     }
 

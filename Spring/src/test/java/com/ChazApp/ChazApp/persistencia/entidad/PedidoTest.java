@@ -82,6 +82,22 @@ class PedidoTest {
     }
 
     @Test
+    @DisplayName("El vendedor puede rechazar un pedido recibido y no uno en preparación")
+    void rechazarPedidoRecibido() {
+        Pedido pedido = new Pedido(chaza, "Ana", AHORA);
+
+        pedido.rechazar();
+
+        assertEquals(EstadoPedido.RECHAZADO, pedido.getEstado());
+        assertNull(pedido.getPin());
+        assertThrows(IllegalStateException.class, pedido::rechazar);
+
+        Pedido enPreparacion = new Pedido(chaza, "Ana", AHORA);
+        enPreparacion.iniciarPreparacion();
+        assertThrows(IllegalStateException.class, enPreparacion::rechazar);
+    }
+
+    @Test
     @DisplayName("entregar() con PIN incorrecto no cambia el estado")
     void entregarPinIncorrecto() {
         Pedido pedido = pedidoListo("0427");

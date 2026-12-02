@@ -47,7 +47,10 @@ public class ColaService {
         List<PedidoCola> listos = pedidoRepository
                 .findByChaza_IdAndEstadoOrderByFechaHoraDesc(chazaId, EstadoPedido.LISTO)
                 .stream().map(this::aPedidoCola).toList();
-        return new ColaChaza(chaza.getId(), chaza.getNombre(), pendientes, listos);
+        List<PedidoCola> rechazados = pedidoRepository
+                .findByChaza_IdAndEstadoOrderByFechaHoraDesc(chazaId, EstadoPedido.RECHAZADO)
+                .stream().map(this::aPedidoCola).toList();
+        return new ColaChaza(chaza.getId(), chaza.getNombre(), pendientes, listos, rechazados);
     }
 
     @Transactional
@@ -69,6 +72,17 @@ public class ColaService {
         Pedido pedido = buscarPedidoDeChaza(chazaId, pedidoId);
         try {
             pedido.marcarListo(pinService.generarPinUnico(), LocalDateTime.now(clock));
+        } catch (IllegalStateException ex) {
+            throw new PedidoInvalidoException(ex.getMessage());
+        }
+        return aPedidoCola(pedidoRepository.save(pedido));
+    }
+
+    @Transactional
+    public PedidoCola rechazar(Long chazaId, Long pedidoId) {
+        Pedido pedido = buscarPedidoDeChaza(chazaId, pedidoId);
+        try {
+            pedido.rechazar();
         } catch (IllegalStateException ex) {
             throw new PedidoInvalidoException(ex.getMessage());
         }
