@@ -86,4 +86,10 @@ public class ChazaApiController {
     public PedidoCola listo(@PathVariable Long id, @PathVariable Long pedidoId) {
         return colaService.marcarListo(id, pedidoId);
     }
+
+    /** CU-06: el vendedor rechaza un pedido recibido y se informa al estudiante. */
+    @PostMapping("/{id}/pedidos/{pedidoId}/rechazar")
+    public PedidoCola rechazar(@PathVariable Long id, @PathVariable Long pedidoId) {
+        return colaService.rechazar(id, pedidoId);
+    }
 }
