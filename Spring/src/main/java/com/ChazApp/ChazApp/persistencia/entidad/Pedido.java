@@ -100,6 +100,14 @@ public class Pedido {
         cambiarEstado(EstadoPedido.EN_PREPARACION);
     }
 
+    /** CU-06: el vendedor puede rechazar un pedido que aún no ha comenzado a preparar. */
+    public void rechazar() {
+        if (estado != EstadoPedido.RECIBIDO) {
+            throw new IllegalStateException("Solo se puede rechazar un pedido recibido.");
+        }
+        this.estado = EstadoPedido.RECHAZADO;
+    }
+
     /** CU-02-HU-03: EN_PREPARACION -> LISTO, asignando el PIN con el que se reclamará. */
     public void marcarListo(String pin, LocalDateTime ahora) {
         cambiarEstado(EstadoPedido.LISTO);
