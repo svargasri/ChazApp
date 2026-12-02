@@ -75,6 +75,17 @@ public class ColaService {
         return aPedidoCola(pedidoRepository.save(pedido));
     }
 
+    @Transactional
+    public PedidoCola rechazar(Long chazaId, Long pedidoId) {
+        Pedido pedido = buscarPedidoDeChaza(chazaId, pedidoId);
+        try {
+            pedido.rechazar();
+        } catch (IllegalStateException ex) {
+            throw new PedidoInvalidoException(ex.getMessage());
+        }
+        return aPedidoCola(pedidoRepository.save(pedido));
+    }
+
     private Chaza buscarChaza(Long chazaId) {
         return chazaRepository.findById(chazaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("La chaza " + chazaId + " no existe."));
