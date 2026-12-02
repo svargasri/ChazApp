@@ -7,8 +7,8 @@
  *      pedido por chaza (POST /api/compras) y se muestra la confirmación inline.
  *    - CU-05-M01: refresca la disponibilidad periódicamente; agotados se ven distinto.
  *    - CU-01-M01: no deja pedir agotados y avisa si algo se agota en el carrito.
- *    - CU-06: "Mis pedidos" guarda en el navegador el token de cada pedido confirmado;
- *      el estudiante elige uno y ve su estado más reciente (GET /api/pedidos/seguimiento/{token}).
+ *    - CU-06: "Mis pedidos" consulta periódicamente cada pedido guardado y notifica cambios
+ *      de estado con un acceso directo a su detalle (GET /api/pedidos/seguimiento/{token}).
  *
  *  Vendedor (CU-04, CU-02):
  *    - CU-04: marca productos de su chaza como disponibles/agotados.
@@ -88,14 +88,14 @@
         }
         dibujarCarrito();
         dibujarMisPedidos();
-        await consultarPedidoSeleccionado();
+        await refrescarPedidos();
         programarRefresco(refrescarComprador);
         marcarEstado('Menús cargados');
     }
 
     async function refrescarComprador() {
         await refrescarDisponibilidadComprador();
-        await consultarPedidoSeleccionado();
+        await refrescarPedidos();
     }
 
     function construirChaza(chaza, menu) {
@@ -423,19 +423,22 @@
     // ============================================================
     const CLAVE_MIS_PEDIDOS = 'chazapp.misPedidos';
     const MAX_MIS_PEDIDOS = 20;
-    const misPedidos = { seleccionado: null };   // token del pedido abierto en el detalle
+    const misPedidos = { seleccionado: null, errorToken: null };   // pedido abierto y último error de sondeo
+    const cambioEstado = (anterior, actual) => Boolean(anterior && actual && anterior !== actual);
 
     const EXPLICACION_ESTADO = {
         RECIBIDO: 'La chaza recibió tu pedido y está en la cola.',
         EN_PREPARACION: 'La chaza está preparando tu pedido.',
         LISTO: 'Tu pedido está listo. Acércate a la chaza y muestra tu PIN.',
-        ENTREGADO: 'Ya reclamaste este pedido.'
+        ENTREGADO: 'Ya reclamaste este pedido.',
+        RECHAZADO: 'El vendedor rechazó tu pedido. Consulta con la chaza si necesitas más información.'
     };
     const CLASE_ESTADO = {
         RECIBIDO: 'estado-info',
         EN_PREPARACION: 'estado-preparacion',
         LISTO: 'estado-ok',
-        ENTREGADO: 'estado-agotado'
+        ENTREGADO: 'estado-agotado',
+        RECHAZADO: 'estado-agotado'
     };
 
     // localStorage puede no estar disponible (modo privado, permisos): se trata como lista vacía.
@@ -469,19 +472,22 @@
         guardarMisPedidos(lista);
     }
 
-    /** Recuerda el último estado visto de cada pedido (sirve de base para avisar cambios). */
+    /** Recuerda el último estado visto y devuelve true solo ante una actualización real. */
     function actualizarEstadoGuardado(token, estadoCodigo) {
         const lista = leerMisPedidos();
         const pedido = lista.find((p) => p.token === token);
+        const cambio = pedido && cambioEstado(pedido.estadoCodigo, estadoCodigo);
         if (pedido && pedido.estadoCodigo !== estadoCodigo) {
             pedido.estadoCodigo = estadoCodigo;
             guardarMisPedidos(lista);
         }
+        return Boolean(cambio);
     }
 
     function olvidarPedido(token) {
         guardarMisPedidos(leerMisPedidos().filter((p) => p.token !== token));
         if (misPedidos.seleccionado === token) misPedidos.seleccionado = null;
+        if (misPedidos.errorToken === token) misPedidos.errorToken = null;
         ocultarMensajeMisPedidos();
         $('detalle-pedido').hidden = true;
         dibujarMisPedidos();
@@ -527,25 +533,69 @@
         await consultarPedidoSeleccionado();
     }
 
-    /** Criterio 3: consulta al servidor el estado más reciente del pedido abierto. */
-    async function consultarPedidoSeleccionado() {
-        const token = misPedidos.seleccionado;
-        if (!token) return;
+    function notificarCambioEstado(seguimiento, token) {
+        const aviso = document.createElement('div');
+        aviso.className = 'notificacion-pedido';
+        aviso.setAttribute('role', 'status');
+        const texto = document.createElement('span');
+        texto.textContent = 'Pedido #' + seguimiento.id + ' · ' + seguimiento.chazaNombre
+            + ': estado actualizado a ' + seguimiento.estado + '.';
+        const consultar = document.createElement('button');
+        consultar.type = 'button';
+        consultar.className = 'boton mini';
+        consultar.textContent = 'Consultar pedido';
+        consultar.addEventListener('click', () => seleccionarPedido(token));
+        aviso.append(texto, consultar);
+
+        const contenedor = $('notificaciones-pedidos');
+        contenedor.prepend(aviso);
+        while (contenedor.childElementCount > 5) contenedor.lastElementChild.remove();
+    }
+
+    /** Consulta un pedido, detecta cambios también si su detalle no está abierto. */
+    async function consultarPedido(token) {
+        const detalleAbiertoAlConsultar = token === misPedidos.seleccionado;
         try {
             const seguimiento = await api('/api/pedidos/seguimiento/' + encodeURIComponent(token));
-            if (token !== misPedidos.seleccionado) return;   // cambió de pedido mientras llegaba la respuesta
-            ocultarMensajeMisPedidos();
-            actualizarEstadoGuardado(token, seguimiento.estadoCodigo);
-            dibujarDetallePedido(seguimiento, token);
+            if (actualizarEstadoGuardado(token, seguimiento.estadoCodigo)) {
+                notificarCambioEstado(seguimiento, token);
+            }
+            if (token === misPedidos.seleccionado) {
+                misPedidos.errorToken = null;
+                ocultarMensajeMisPedidos();
+                dibujarDetallePedido(seguimiento, token);
+            } else if (misPedidos.errorToken === token) {
+                misPedidos.errorToken = null;
+                ocultarMensajeMisPedidos();
+            }
         } catch (e) {
-            if (token !== misPedidos.seleccionado) return;
-            $('detalle-pedido').hidden = true;
-            if (e.status === 404) {
+            if (detalleAbiertoAlConsultar && token !== misPedidos.seleccionado) return;
+            if (token === misPedidos.seleccionado) {
+                misPedidos.errorToken = null;
+                $('detalle-pedido').hidden = true;
+            }
+            if (e.status === 404 && token === misPedidos.seleccionado) {
                 mensajeMisPedidos('aviso', 'Ya no encontramos este pedido en el sistema.', token);
-            } else {
+            } else if (token === misPedidos.seleccionado) {
                 mensajeMisPedidos('error', 'No se pudo consultar el pedido. Se reintentará en unos segundos.');
+            } else {
+                const pedido = leerMisPedidos().find((p) => p.token === token);
+                if (pedido) {
+                    misPedidos.errorToken = token;
+                    mensajeMisPedidos('error', 'No se pudo actualizar el pedido #' + pedido.id + '. Se reintentará.');
+                }
             }
         }
+    }
+
+    /** Revisa todos los pedidos guardados, no solo el que está abierto. */
+    async function refrescarPedidos() {
+        await Promise.all(leerMisPedidos().map((pedido) => consultarPedido(pedido.token)));
+    }
+
+    /** Criterio 3: consulta al servidor el estado más reciente del pedido abierto. */
+    async function consultarPedidoSeleccionado() {
+        if (misPedidos.seleccionado) await consultarPedido(misPedidos.seleccionado);
     }
 
     function dibujarDetallePedido(seg, token) {
@@ -785,6 +835,9 @@
         if (pedido.puedeAvanzar && !pedido.puedeMarcarListo) {
             acciones.append(crearAccion('Pasar a ' + pedido.siguienteEstado, 'avanzar', pedido.id));
         }
+        if (pedido.estadoCodigo === 'RECIBIDO') {
+            acciones.append(crearAccion('Rechazar pedido', 'rechazar', pedido.id));
+        }
         if (acciones.childElementCount > 0) li.append(acciones);
 
         return li;
@@ -796,6 +849,7 @@
         b.className = 'boton boton-primario';
         b.textContent = texto;
         b.addEventListener('click', async () => {
+            if (tipo === 'rechazar' && !window.confirm('¿Rechazar el pedido #' + pedidoId + '?')) return;
             b.disabled = true;
             try {
                 await api('/api/chazas/' + vendedor.chazaId + '/pedidos/' + pedidoId + '/' + tipo, { method: 'POST' });

@@ -349,6 +349,18 @@ a { color: var(--foco); }
 .pedido-propio:hover { background: #e5f1fb; border-color: var(--foco); }
 .pedido-propio:focus-visible { outline: 2px solid var(--foco); outline-offset: 1px; }
 .pedido-propio.activo { background: var(--info-fondo); border-color: var(--foco); }
+.notificaciones-pedidos { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.notificacion-pedido {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--info-fondo);
+    border-left: 3px solid var(--foco);
+    font-size: 13px;
+}
+.notificacion-pedido .boton { flex-shrink: 0; }
 .detalle-pedido {
     border: 1px solid var(--borde-suave);
     border-radius: 3px;
