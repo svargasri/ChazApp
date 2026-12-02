@@ -47,7 +47,10 @@ public class ColaService {
         List<PedidoCola> listos = pedidoRepository
                 .findByChaza_IdAndEstadoOrderByFechaHoraDesc(chazaId, EstadoPedido.LISTO)
                 .stream().map(this::aPedidoCola).toList();
-        return new ColaChaza(chaza.getId(), chaza.getNombre(), pendientes, listos);
+        List<PedidoCola> rechazados = pedidoRepository
+                .findByChaza_IdAndEstadoOrderByFechaHoraDesc(chazaId, EstadoPedido.RECHAZADO)
+                .stream().map(this::aPedidoCola).toList();
+        return new ColaChaza(chaza.getId(), chaza.getNombre(), pendientes, listos, rechazados);
     }
 
     @Transactional

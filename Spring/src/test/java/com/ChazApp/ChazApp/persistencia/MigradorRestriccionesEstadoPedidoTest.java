@@ -33,10 +33,27 @@ class MigradorRestriccionesEstadoPedidoTest {
     }
 
     @Test
-    @DisplayName("Elimina la restricción heredada para permitir persistir RECHAZADO")
-    void eliminaRestriccionEstadoObsoleta() {
+    @DisplayName("Elimina la restricción CHECK heredada para permitir persistir RECHAZADO")
+    void eliminaRestriccionCheckObsoleta() {
         migrador.run(new DefaultApplicationArguments(new String[0]));
 
+        jdbcTemplate.update("INSERT INTO pedidos (estado) VALUES (?)", "RECHAZADO");
+
+        assertEquals("RECHAZADO", jdbcTemplate.queryForObject(
+                "SELECT estado FROM pedidos", String.class));
+    }
+
+    @Test
+    @DisplayName("Convierte el ENUM heredado a VARCHAR para permitir persistir RECHAZADO")
+    void convierteEnumEstadoObsoleto() {
+        jdbcTemplate.execute("DROP TABLE pedidos");
+        jdbcTemplate.execute("""
+                CREATE TABLE pedidos (
+                    estado ENUM ('RECIBIDO', 'EN_PREPARACION', 'LISTO', 'ENTREGADO')
+                )
+                """);
+
+        migrador.run(new DefaultApplicationArguments(new String[0]));
         jdbcTemplate.update("INSERT INTO pedidos (estado) VALUES (?)", "RECHAZADO");
 
         assertEquals("RECHAZADO", jdbcTemplate.queryForObject(

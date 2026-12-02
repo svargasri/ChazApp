@@ -19,6 +19,14 @@ public class MigradorRestriccionesEstadoPedido implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(MigradorRestriccionesEstadoPedido.class);
 
+    private static final String CONSULTAR_TIPO_ESTADO = """
+            SELECT data_type
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'PEDIDOS'
+              AND column_name = 'ESTADO'
+            """;
+
     private static final String CONSULTAR_RESTRICCIONES = """
             SELECT tc.constraint_name, cc.check_clause
             FROM information_schema.table_constraints tc
@@ -39,6 +47,13 @@ public class MigradorRestriccionesEstadoPedido implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
+        List<String> tiposEstado = jdbcTemplate.query(
+                CONSULTAR_TIPO_ESTADO, (rs, rowNum) -> rs.getString("data_type"));
+        if (tiposEstado.stream().anyMatch("ENUM"::equalsIgnoreCase)) {
+            jdbcTemplate.execute("ALTER TABLE PEDIDOS ALTER COLUMN ESTADO SET DATA TYPE VARCHAR(20)");
+            log.info("Se convirtió PEDIDOS.ESTADO de ENUM a VARCHAR para permitir el estado RECHAZADO.");
+        }
+
         List<String> obsoletas = jdbcTemplate.query(CONSULTAR_RESTRICCIONES, (rs, rowNum) -> {
             String nombre = rs.getString("constraint_name");
             String condicion = rs.getString("check_clause").toUpperCase(Locale.ROOT);
