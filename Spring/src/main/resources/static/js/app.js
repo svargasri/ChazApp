@@ -1,12 +1,14 @@
 /*
  * ChazApp - una sola pantalla, dos modos (comprador / vendedor).
  *
- *  Comprador (CU-05, CU-01):
+ *  Comprador (CU-05, CU-01, CU-06):
  *    - Lista chazas y sus menús por categoría.
  *    - Carrito que mezcla productos de varias chazas; al confirmar se crea un
  *      pedido por chaza (POST /api/compras) y se muestra la confirmación inline.
  *    - CU-05-M01: refresca la disponibilidad periódicamente; agotados se ven distinto.
  *    - CU-01-M01: no deja pedir agotados y avisa si algo se agota en el carrito.
+ *    - CU-06: "Mis pedidos" guarda en el navegador el token de cada pedido confirmado;
+ *      el estudiante elige uno y ve su estado más reciente (GET /api/pedidos/seguimiento/{token}).
  *
  *  Vendedor (CU-04, CU-02):
  *    - CU-04: marca productos de su chaza como disponibles/agotados.
@@ -85,8 +87,15 @@
             cont.append(construirChaza(chaza, menu));
         }
         dibujarCarrito();
-        programarRefresco(refrescarDisponibilidadComprador);
+        dibujarMisPedidos();
+        await consultarPedidoSeleccionado();
+        programarRefresco(refrescarComprador);
         marcarEstado('Menús cargados');
+    }
+
+    async function refrescarComprador() {
+        await refrescarDisponibilidadComprador();
+        await consultarPedidoSeleccionado();
     }
 
     function construirChaza(chaza, menu) {
@@ -353,6 +362,8 @@
             $('nombre-estudiante').value = '';
             ocultarMensajeCarrito();
             dibujarCarrito();
+            recordarPedidos(resultado.pedidos);
+            dibujarMisPedidos();
             mostrarConfirmacion(resultado);
             await refrescarDisponibilidadComprador();
         } catch (e) {
@@ -374,9 +385,10 @@
 
         const ok = document.createElement('div');
         ok.className = 'mensaje exito';
-        ok.textContent = resultado.pedidos.length === 1
+        ok.textContent = (resultado.pedidos.length === 1
             ? 'Tu pedido quedó en la cola de la chaza.'
-            : 'Tus pedidos quedaron en la cola de cada chaza.';
+            : 'Tus pedidos quedaron en la cola de cada chaza.')
+            + ' Puedes consultar su estado en "Mis pedidos".';
         cont.append(ok);
 
         for (const pedido of resultado.pedidos) {
@@ -402,6 +414,224 @@
             cont.append(bloque);
         }
         cont.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    // ============================================================
+    //  CU-06: consultar el estado de mis pedidos
+    //  No hay cuentas de estudiante: el navegador guarda el token privado que
+    //  devuelve POST /api/compras y con él consulta el pedido.
+    // ============================================================
+    const CLAVE_MIS_PEDIDOS = 'chazapp.misPedidos';
+    const MAX_MIS_PEDIDOS = 20;
+    const misPedidos = { seleccionado: null };   // token del pedido abierto en el detalle
+
+    const EXPLICACION_ESTADO = {
+        RECIBIDO: 'La chaza recibió tu pedido y está en la cola.',
+        EN_PREPARACION: 'La chaza está preparando tu pedido.',
+        LISTO: 'Tu pedido está listo. Acércate a la chaza y muestra tu PIN.',
+        ENTREGADO: 'Ya reclamaste este pedido.'
+    };
+    const CLASE_ESTADO = {
+        RECIBIDO: 'estado-info',
+        EN_PREPARACION: 'estado-preparacion',
+        LISTO: 'estado-ok',
+        ENTREGADO: 'estado-agotado'
+    };
+
+    // localStorage puede no estar disponible (modo privado, permisos): se trata como lista vacía.
+    function leerMisPedidos() {
+        try {
+            const datos = JSON.parse(localStorage.getItem(CLAVE_MIS_PEDIDOS) || '[]');
+            return Array.isArray(datos) ? datos.filter((p) => p && typeof p.token === 'string') : [];
+        } catch (e) {
+            return [];
+        }
+    }
+    function guardarMisPedidos(lista) {
+        try {
+            localStorage.setItem(CLAVE_MIS_PEDIDOS, JSON.stringify(lista.slice(0, MAX_MIS_PEDIDOS)));
+        } catch (e) { /* sin almacenamiento: la lista solo dura mientras la página esté abierta */ }
+    }
+
+    /** Guarda los pedidos recién confirmados, el más reciente primero. */
+    function recordarPedidos(pedidos) {
+        const lista = leerMisPedidos();
+        for (const p of pedidos) {
+            if (!p.tokenSeguimiento || lista.some((x) => x.token === p.tokenSeguimiento)) continue;
+            lista.unshift({
+                token: p.tokenSeguimiento,
+                id: p.id,
+                chazaNombre: p.chazaNombre,
+                fechaHora: p.fechaHora,
+                estadoCodigo: 'RECIBIDO'
+            });
+        }
+        guardarMisPedidos(lista);
+    }
+
+    /** Recuerda el último estado visto de cada pedido (sirve de base para avisar cambios). */
+    function actualizarEstadoGuardado(token, estadoCodigo) {
+        const lista = leerMisPedidos();
+        const pedido = lista.find((p) => p.token === token);
+        if (pedido && pedido.estadoCodigo !== estadoCodigo) {
+            pedido.estadoCodigo = estadoCodigo;
+            guardarMisPedidos(lista);
+        }
+    }
+
+    function olvidarPedido(token) {
+        guardarMisPedidos(leerMisPedidos().filter((p) => p.token !== token));
+        if (misPedidos.seleccionado === token) misPedidos.seleccionado = null;
+        ocultarMensajeMisPedidos();
+        $('detalle-pedido').hidden = true;
+        dibujarMisPedidos();
+    }
+
+    /** CU-06-HU-01, criterio 1: muestra los pedidos realizados por el estudiante. */
+    function dibujarMisPedidos() {
+        const lista = leerMisPedidos();
+        $('mis-pedidos').hidden = lista.length === 0;
+        if (!lista.some((p) => p.token === misPedidos.seleccionado)) {
+            misPedidos.seleccionado = null;
+            $('detalle-pedido').hidden = true;
+        }
+
+        const ul = $('mis-pedidos-lista');
+        ul.replaceChildren();
+        for (const p of lista) {
+            const activo = p.token === misPedidos.seleccionado;
+            const li = document.createElement('li');
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'pedido-propio' + (activo ? ' activo' : '');
+            b.setAttribute('aria-pressed', String(activo));
+
+            const titulo = document.createElement('span');
+            titulo.className = 'pedido-titulo';
+            titulo.textContent = 'Pedido #' + p.id + ' · ' + p.chazaNombre;
+            const hora = document.createElement('span');
+            hora.className = 'pedido-hora';
+            hora.textContent = 'Hecho: ' + new Date(p.fechaHora).toLocaleString('es-CO');
+            b.append(titulo, hora);
+
+            // Criterio 2: el estudiante selecciona un pedido para consultar su estado.
+            b.addEventListener('click', () => seleccionarPedido(p.token));
+            li.append(b);
+            ul.append(li);
+        }
+    }
+
+    async function seleccionarPedido(token) {
+        misPedidos.seleccionado = token;
+        dibujarMisPedidos();
+        await consultarPedidoSeleccionado();
+    }
+
+    /** Criterio 3: consulta al servidor el estado más reciente del pedido abierto. */
+    async function consultarPedidoSeleccionado() {
+        const token = misPedidos.seleccionado;
+        if (!token) return;
+        try {
+            const seguimiento = await api('/api/pedidos/seguimiento/' + encodeURIComponent(token));
+            if (token !== misPedidos.seleccionado) return;   // cambió de pedido mientras llegaba la respuesta
+            ocultarMensajeMisPedidos();
+            actualizarEstadoGuardado(token, seguimiento.estadoCodigo);
+            dibujarDetallePedido(seguimiento, token);
+        } catch (e) {
+            if (token !== misPedidos.seleccionado) return;
+            $('detalle-pedido').hidden = true;
+            if (e.status === 404) {
+                mensajeMisPedidos('aviso', 'Ya no encontramos este pedido en el sistema.', token);
+            } else {
+                mensajeMisPedidos('error', 'No se pudo consultar el pedido. Se reintentará en unos segundos.');
+            }
+        }
+    }
+
+    function dibujarDetallePedido(seg, token) {
+        const cont = $('detalle-pedido');
+        cont.replaceChildren();
+        cont.hidden = false;
+
+        const cab = document.createElement('div');
+        cab.className = 'pedido-cab';
+        const titulo = document.createElement('span');
+        titulo.className = 'pedido-titulo';
+        titulo.textContent = 'Pedido #' + seg.id + ' · ' + seg.chazaNombre;
+        const estado = document.createElement('span');
+        estado.className = 'estado ' + (CLASE_ESTADO[seg.estadoCodigo] || 'estado-info');
+        estado.textContent = seg.estado;
+        cab.append(titulo, estado);
+
+        const explica = document.createElement('p');
+        explica.className = 'detalle-explica';
+        explica.textContent = EXPLICACION_ESTADO[seg.estadoCodigo] || '';
+        cont.append(cab, explica);
+
+        // El backend solo envía el PIN cuando el pedido está listo para recoger.
+        if (seg.pin) {
+            const pin = document.createElement('div');
+            pin.className = 'detalle-pin';
+            pin.append('PIN para reclamar: ');
+            const valor = document.createElement('strong');
+            valor.textContent = seg.pin;
+            pin.append(valor);
+            cont.append(pin);
+        }
+
+        const items = document.createElement('ul');
+        items.className = 'pedido-items';
+        for (const it of seg.items) {
+            const li = document.createElement('li');
+            li.textContent = it.cantidad + ' × ' + it.producto;
+            items.append(li);
+        }
+        cont.append(items);
+
+        const fechas = document.createElement('div');
+        fechas.className = 'pedido-hora';
+        fechas.textContent = 'Hecho: ' + new Date(seg.fechaHora).toLocaleString('es-CO')
+            + (seg.fechaEntrega ? ' · Entregado: ' + new Date(seg.fechaEntrega).toLocaleString('es-CO') : '');
+        const consultado = document.createElement('div');
+        consultado.className = 'pedido-hora';
+        consultado.textContent = 'Estado consultado a las ' + new Date().toLocaleTimeString('es-CO');
+        cont.append(fechas, consultado);
+
+        const acciones = document.createElement('div');
+        acciones.className = 'acciones';
+        const actualizar = document.createElement('button');
+        actualizar.type = 'button';
+        actualizar.className = 'boton';
+        actualizar.textContent = 'Actualizar estado';
+        actualizar.addEventListener('click', consultarPedidoSeleccionado);
+        const quitar = document.createElement('button');
+        quitar.type = 'button';
+        quitar.className = 'boton';
+        quitar.textContent = 'Quitar de mis pedidos';
+        quitar.addEventListener('click', () => olvidarPedido(token));
+        acciones.append(actualizar, quitar);
+        cont.append(acciones);
+    }
+
+    /** Muestra un mensaje; con token añade un botón para quitar ese pedido de la lista. */
+    function mensajeMisPedidos(tipo, texto, token) {
+        const m = $('mensaje-mis-pedidos');
+        m.className = 'mensaje ' + tipo;
+        m.replaceChildren(texto);
+        if (token) {
+            const quitar = document.createElement('button');
+            quitar.type = 'button';
+            quitar.className = 'boton mini';
+            quitar.textContent = 'Quitar de la lista';
+            quitar.addEventListener('click', () => olvidarPedido(token));
+            m.append(' ', quitar);
+        }
+        m.hidden = false;
+    }
+    function ocultarMensajeMisPedidos() {
+        const m = $('mensaje-mis-pedidos');
+        m.hidden = true;
+        m.replaceChildren();
     }
 
     // ============================================================

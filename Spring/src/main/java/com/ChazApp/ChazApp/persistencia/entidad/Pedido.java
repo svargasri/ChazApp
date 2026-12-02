@@ -19,10 +19,12 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Pedido anticipado de un estudiante. Al crearse queda en la cola de su chaza
  * con estado RECIBIDO; la cola se ordena por fechaHora (llegada).
+ * El token de seguimiento permite al estudiante consultar su pedido sin cuenta (CU-06).
  */
 @Entity
 @Table(name = "pedidos")
@@ -46,6 +48,17 @@ public class Pedido {
     @Column(nullable = false, length = 20)
     private EstadoPedido estado;
 
+    /** Identificador privado y no predecible con el que el estudiante sigue su pedido (CU-06). */
+    @Column(name = "token_seguimiento", unique = true, length = 36)
+    private String tokenSeguimiento;
+
+    /** PIN de cuatro dígitos para reclamar el pedido; se asigna al quedar LISTO (CU-03). */
+    @Column(length = 4)
+    private String pin;
+
+    @Column(name = "fecha_entrega")
+    private LocalDateTime fechaEntrega;
+
     @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id ASC")
     private List<ItemPedido> items = new ArrayList<>();
@@ -54,14 +67,20 @@ public class Pedido {
         // Requerido por JPA
     }
 
+    /** Crea el pedido con un token de seguimiento aleatorio. */
     public Pedido(Chaza chaza, String nombreEstudiante, LocalDateTime fechaHora) {
+        this(chaza, nombreEstudiante, fechaHora, UUID.randomUUID().toString());
+    }
+
+    public Pedido(Chaza chaza, String nombreEstudiante, LocalDateTime fechaHora, String tokenSeguimiento) {
         this.chaza = chaza;
         this.nombreEstudiante = nombreEstudiante;
         this.fechaHora = fechaHora;
+        this.tokenSeguimiento = tokenSeguimiento;
         this.estado = EstadoPedido.RECIBIDO;
     }
 
-    /** Agrega un producto guardando el precio vigente al momento del pedido. */
+    /** Agrega un producto guardando el nombre y el precio vigentes al momento del pedido. */
     public void agregarItem(Producto producto, int cantidad) {
         items.add(new ItemPedido(this, producto, cantidad, producto.getPrecio()));
     }
@@ -74,6 +93,29 @@ public class Pedido {
                     + " a " + etiquetaDestino + ".");
         }
         this.estado = destino;
+    }
+
+    /** CU-02-HU-02: RECIBIDO -> EN_PREPARACION. */
+    public void iniciarPreparacion() {
+        cambiarEstado(EstadoPedido.EN_PREPARACION);
+    }
+
+    /** CU-02-HU-03: EN_PREPARACION -> LISTO, asignando el PIN con el que se reclamará. */
+    public void marcarListo(String pin, LocalDateTime ahora) {
+        cambiarEstado(EstadoPedido.LISTO);
+        this.pin = pin;
+    }
+
+    /** CU-03: LISTO -> ENTREGADO, solo si el PIN coincide. */
+    public void entregar(String pinIngresado, LocalDateTime ahora) {
+        if (estado != EstadoPedido.LISTO) {
+            throw new IllegalStateException("Solo se puede entregar un pedido listo para recoger.");
+        }
+        if (pinIngresado == null || !pinIngresado.equals(pin)) {
+            throw new IllegalArgumentException("El PIN no corresponde a este pedido.");
+        }
+        this.estado = EstadoPedido.ENTREGADO;
+        this.fechaEntrega = ahora;
     }
 
     public int getTotal() {
@@ -98,6 +140,18 @@ public class Pedido {
 
     public EstadoPedido getEstado() {
         return estado;
+    }
+
+    public String getTokenSeguimiento() {
+        return tokenSeguimiento;
+    }
+
+    public String getPin() {
+        return pin;
+    }
+
+    public LocalDateTime getFechaEntrega() {
+        return fechaEntrega;
     }
 
     public List<ItemPedido> getItems() {

@@ -46,6 +46,18 @@
             <h1 class="titulo-pagina">¿Qué se te antoja?</h1>
             <p class="subtitulo">Agrega productos de las chazas que quieras; tu carrito los agrupa y
                 hace un pedido por cada chaza.</p>
+
+            <!-- CU-06: el estudiante consulta el estado de los pedidos que hizo en este navegador -->
+            <section id="mis-pedidos" class="ventana mis-pedidos" hidden>
+                <div class="ventana-titulo">Mis pedidos</div>
+                <div class="ventana-cuerpo">
+                    <p class="texto-sec">Selecciona un pedido para ver su estado más reciente.</p>
+                    <ul id="mis-pedidos-lista" class="mis-pedidos-lista"></ul>
+                    <div id="mensaje-mis-pedidos" class="mensaje" role="alert" hidden></div>
+                    <div id="detalle-pedido" class="detalle-pedido" aria-live="polite" hidden></div>
+                </div>
+            </section>
+
             <div id="chazas-comprador" class="chazas-lista" aria-live="polite"></div>
         </div>
 

@@ -12,6 +12,7 @@ import jakarta.persistence.Table;
 
 /**
  * Categoría de productos dentro del menú de una chaza (Burritos, Bebidas, ...).
+ * Al eliminarla (CU-07) se marca como eliminada en lugar de borrarla.
  */
 @Entity
 @Table(name = "categorias")
@@ -32,8 +33,27 @@ public class Categoria {
     @Column(nullable = false)
     private int orden;
 
+    /** true = retirada del menú (borrado lógico). */
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean eliminada = false;
+
     protected Categoria() {
         // Requerido por JPA
+    }
+
+    /** CU-07: categoría nueva al final del menú. */
+    public Categoria(Chaza chaza, String nombre, int orden) {
+        this.chaza = chaza;
+        this.nombre = nombre;
+        this.orden = orden;
+    }
+
+    public void renombrar(String nombre) {
+        this.nombre = nombre;
+    }
+
+    public void eliminar() {
+        this.eliminada = true;
     }
 
     public Long getId() {
@@ -50,5 +70,9 @@ public class Categoria {
 
     public int getOrden() {
         return orden;
+    }
+
+    public boolean isEliminada() {
+        return eliminada;
     }
 }

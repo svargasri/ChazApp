@@ -327,3 +327,35 @@ a { color: var(--foco); }
 
 /* El inventario del vendedor usa dos columnas (info + acción) */
 #inventario-vendedor .producto { grid-template-columns: 1fr auto auto; }
+
+/* ---------- CU-06: Mis pedidos (comprador) ---------- */
+.mis-pedidos { margin-bottom: 16px; }
+.mis-pedidos-lista { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pedido-propio {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    width: 100%;
+    font: inherit;
+    text-align: left;
+    padding: 6px 10px;
+    color: var(--texto);
+    background: #fafafa;
+    border: 1px solid var(--borde-suave);
+    border-radius: 3px;
+    cursor: pointer;
+}
+.pedido-propio:hover { background: #e5f1fb; border-color: var(--foco); }
+.pedido-propio:focus-visible { outline: 2px solid var(--foco); outline-offset: 1px; }
+.pedido-propio.activo { background: var(--info-fondo); border-color: var(--foco); }
+.detalle-pedido {
+    border: 1px solid var(--borde-suave);
+    border-radius: 3px;
+    padding: 8px 10px;
+}
+.detalle-explica { margin: 6px 0; font-size: 13px; }
+.detalle-pin { margin: 6px 0; font-size: 15px; }
+.detalle-pin strong { font-size: 20px; letter-spacing: 3px; }
+.detalle-pedido .acciones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.estado-preparacion { background: var(--aviso-fondo); color: #6b5300; }

@@ -1,14 +1,17 @@
 package com.ChazApp.ChazApp.persistencia.entidad;
 
 /**
- * Estados de un pedido y sus transiciones válidas (diagrama simple del sprint):
- * RECIBIDO -> EN_PREPARACION -> LISTO.
- * CU-01 crea el pedido en RECIBIDO; CU-02 lo avanza sin saltos.
+ * Estados de un pedido y sus transiciones válidas:
+ * RECIBIDO -> EN_PREPARACION -> LISTO -> ENTREGADO.
+ * CU-01 crea el pedido en RECIBIDO; CU-02 lo avanza sin saltos hasta LISTO.
+ * El paso a ENTREGADO solo ocurre en CU-03 validando el PIN (Pedido.entregar),
+ * por eso no forma parte de siguiente().
  */
 public enum EstadoPedido {
     RECIBIDO("Recibido"),
     EN_PREPARACION("En preparación"),
-    LISTO("Listo para recoger");
+    LISTO("Listo para recoger"),
+    ENTREGADO("Entregado");
 
     private final String etiqueta;
 
@@ -20,17 +23,17 @@ public enum EstadoPedido {
         return etiqueta;
     }
 
-    /** true si el pedido todavía está en la cola de pendientes (no se ha recogido). */
+    /** true si el pedido todavía está en la cola de pendientes del vendedor. */
     public boolean esPendiente() {
-        return this != LISTO;
+        return this == RECIBIDO || this == EN_PREPARACION;
     }
 
-    /** Siguiente estado en el flujo, o null si ya es el final (LISTO). */
+    /** Siguiente estado que el vendedor puede asignar, o null si ya no puede avanzar sin el PIN. */
     public EstadoPedido siguiente() {
         return switch (this) {
             case RECIBIDO -> EN_PREPARACION;
             case EN_PREPARACION -> LISTO;
-            case LISTO -> null;
+            case LISTO, ENTREGADO -> null;
         };
     }
 

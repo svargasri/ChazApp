@@ -26,6 +26,7 @@ La aplicación web permite:
 - Consultar la disponibilidad en tiempo real y los precios de los productos.
 - Realizar pedidos con cantidades específicas desde la interfaz web.
 - Generar un PIN para identificar y reclamar los pedidos.
+- Consultar el estado más reciente de cada pedido desde la sección "Mis pedidos" (CU-06).
 - Gestionar la cola de pedidos desde el perfil del vendedor.
 - Actualizar el estado de los pedidos y la disponibilidad de los productos.
 
