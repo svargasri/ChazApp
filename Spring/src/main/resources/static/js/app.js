@@ -848,7 +848,8 @@
         b.type = 'button';
         b.className = 'boton boton-primario';
         b.textContent = texto;
-        b.addEventListener('click', async () => {
+        b.addEventListener('click', async (evento) => {
+            evento.preventDefault();
             if (tipo === 'rechazar' && !window.confirm('¿Rechazar el pedido #' + pedidoId + '?')) return;
             b.disabled = true;
             try {
