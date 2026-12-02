@@ -108,6 +108,19 @@ class SeguimientoPedidoServiceTest {
     }
 
     @Test
+    @DisplayName("El estudiante puede consultar el estado rechazado y no recibe PIN")
+    void consultaPedidoRechazado() {
+        pedido.rechazar();
+        when(pedidoRepository.findByTokenSeguimiento("token-ana")).thenReturn(Optional.of(pedido));
+
+        SeguimientoPedido resultado = servicio.consultar("token-ana");
+
+        assertEquals("RECHAZADO", resultado.estadoCodigo());
+        assertEquals("Rechazado", resultado.estado());
+        assertNull(resultado.pin());
+    }
+
+    @Test
     @DisplayName("Un token que no existe lanza RecursoNoEncontradoException (HTTP 404)")
     void tokenInexistente() {
         when(pedidoRepository.findByTokenSeguimiento("no-existe")).thenReturn(Optional.empty());
